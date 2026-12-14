@@ -45,5 +45,7 @@ ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 USER ${USERNAME}
 
+# Let the C1 node run its motor shutdown handler before Docker exits.
+STOPSIGNAL SIGINT
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["start-lidar"]

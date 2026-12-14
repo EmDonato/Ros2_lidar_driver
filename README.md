@@ -31,6 +31,13 @@ docker compose build
 docker compose up
 ```
 
+The entrypoint runs the selected node directly as PID 1. On a normal
+`docker stop` or `docker compose stop`, Docker sends SIGINT so the C1 driver
+can stop the motor before exiting. After rebuilding, recreate the container
+with `docker compose up -d --force-recreate` to apply the new entrypoint
+and stop signal. Check for `Stop motor` in the latest C1 logs and exit code
+0 after stopping. A forced kill skips this cleanup.
+
 The default platform is `linux/arm64`. Build natively on an x86-64 development
 machine with:
 
