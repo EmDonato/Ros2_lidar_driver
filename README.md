@@ -1,8 +1,11 @@
-# LD06 LiDAR ROS 2 driver
+# RPLIDAR C1 and LD06 ROS 2 drivers
 
-This repository contains a ROS 2 Jazzy serial driver for the LDROBOT LD06
-2D LiDAR. The image builds the driver from source and starts it automatically.
-It has no RealSense, libcamera, or custom interface dependency.
+The Jazzy image builds the C1 driver from a pinned revision of Slamtec's
+`sllidar_ros2` package. By default it starts `sllidar_node` as
+`/rplidar_node` using
+`config/c1.yaml`. Set `LIDAR_MODEL=ld06` for direct Compose use. The
+LD06 node uses `config/params.yaml`. Both publish `/scan` in `laser_link`.
+Use the central manager to select the matching robot mount transform.
 
 ## Repository layout
 
@@ -17,7 +20,7 @@ The ROS package depends on `rclcpp` and `sensor_msgs`; serial communication
 uses the Linux termios API and POSIX threads already provided by the base
 system. It does not require RealSense, libcamera, or custom interface packages.
 
-Runtime requires an LD06 serial device, `/dev/ttyUSB0` by default.
+Runtime requires the selected serial device, `/dev/ttyUSB0` by default.
 
 ## Build and run
 
@@ -69,7 +72,19 @@ The node is named `/lidar_driver` and publishes:
 Ranges inside the configured mask are published as `NaN`. The default frame is
 `laser_link`. The driver does not create ROS services.
 
+The scan header estimates the first ray's acquisition time by subtracting
+`(ranges.size() - 1) * time_increment` from the ROS time at receipt of the
+completed frame. The publication timer does not advance this timestamp.
+This avoids placing the last ray in the future; serial transport and packet
+assembly still introduce timing uncertainty because the device clock is not
+synchronized to ROS time.
+
 ## Troubleshooting
+
+Packets with zero motor speed or invalid angles are rejected. Scan allocations
+are bounded to 36000 samples so unusable startup geometry cannot crash the
+serial reader. The near-range filter preserves a single connected group
+without inserting it into itself.
 
 - Confirm that the sensor exists with `ls -l /dev/ttyUSB0`.
 - Update `port` in `config/params.yaml` if the kernel assigns another path.

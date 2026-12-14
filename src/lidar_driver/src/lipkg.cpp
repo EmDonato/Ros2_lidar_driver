@@ -129,6 +129,11 @@ bool LiPkg::Parse(const uint8_t * data, long len)
 {
   for (int i = 0; i < len; i++) {
     if (AnalysisOne(data[i])) {
+      // A valid CRC does not guarantee usable geometry (e.g. motor startup).
+      if (pkg.speed == 0 || pkg.start_angle >= 36000 || pkg.end_angle >= 36000) {
+        error_times_++;
+        continue;
+      }
       // parse a package is success
       double diff = (pkg.end_angle / 100 - pkg.start_angle / 100 + 360) % 360;
       if (diff > (double)pkg.speed * POINT_PER_PACK / 2300 * 3 / 2) {
@@ -189,10 +194,10 @@ bool LiPkg::AssemblePacket()
 
       std::sort(tmp.begin(), tmp.end(), [](PointData a, PointData b) {return a.angle < b.angle;});
       if (tmp.size() > 0) {
-        ToLaserscan(tmp);
-        is_frame_ready_ = true;
+        const bool valid_scan = ToLaserscan(tmp);
+        is_frame_ready_ = is_frame_ready_ || valid_scan;
         frame_tmp_.erase(frame_tmp_.begin(), frame_tmp_.begin() + count);
-        return true;
+        return valid_scan;
       }
     }
     count++;
@@ -208,8 +213,11 @@ const std::array<PointData, POINT_PER_PACK> & LiPkg::GetPkgData(void)
   return one_pkg_;
 }
 
-void LiPkg::ToLaserscan(std::vector<PointData> src)
+bool LiPkg::ToLaserscan(std::vector<PointData> src)
 {
+  if (src.size() < 2 || speed_ <= 0.0) {
+    return false;
+  }
   float angle_min, angle_max, range_min, range_max, angle_increment;
 
   angle_min = ANGLE_TO_RADIAN(src.front().angle);
@@ -232,14 +240,21 @@ void LiPkg::ToLaserscan(std::vector<PointData> src)
 
   last_ts = ts;
 
-  const size_t beam_size = static_cast<size_t>(
-    ceil((angle_max - angle_min) / angle_increment));
+  const double beam_count = ceil((angle_max - angle_min) / angle_increment);
+  // At most one sample per hundredth of a degree, the protocol's resolution.
+  // Check before converting to size_t or allocating either output vector.
+  if (!std::isfinite(beam_count) || beam_count < 2 || beam_count > 36000) {
+    error_times_++;
+    return false;
+  }
+  const size_t beam_size = static_cast<size_t>(beam_count);
 
   output.stamp = ts;
   output.frame_id = frame_id_;
 
   output.angle_min = angle_min;
-  output.angle_max = angle_max;
+  // LaserScan endpoints are inclusive: N samples contain N-1 intervals.
+  output.angle_max = angle_min + (beam_size - 1) * angle_increment;
   output.range_min = range_min;
   output.range_max = range_max;
   output.angle_increment = angle_increment;
@@ -273,6 +288,7 @@ void LiPkg::ToLaserscan(std::vector<PointData> src)
       last_index = index;
     }
   }
+  return true;
 }
 
 /********************* (C) COPYRIGHT SHENZHEN LDROBOT CO., LTD *******END OF
