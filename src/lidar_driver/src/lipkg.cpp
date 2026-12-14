@@ -137,6 +137,11 @@ bool LiPkg::Parse(const uint8_t * data, long len)
 {
   for (int i = 0; i < len; i++) {
     if (AnalysisOne(data[i])) {
+      // A valid CRC does not guarantee usable geometry (e.g. motor startup).
+      if (pkg.speed == 0 || pkg.start_angle >= 36000 || pkg.end_angle >= 36000) {
+        error_times_++;
+        continue;
+      }
       // parse a package is success
       double diff = (pkg.end_angle / 100 - pkg.start_angle / 100 + 360) % 360;
       if (diff > (double)pkg.speed * POINT_PER_PACK / 2300 * 3 / 2) {
@@ -197,10 +202,10 @@ bool LiPkg::AssemblePacket()
 
       std::sort(tmp.begin(), tmp.end(), [](PointData a, PointData b) {return a.angle < b.angle;});
       if (tmp.size() > 0) {
-        ToLaserscan(tmp);
-        is_frame_ready_ = true;
+        const bool valid_scan = ToLaserscan(tmp);
+        is_frame_ready_ = is_frame_ready_ || valid_scan;
         frame_tmp_.erase(frame_tmp_.begin(), frame_tmp_.begin() + count);
-        return true;
+        return valid_scan;
       }
     }
     count++;
@@ -216,8 +221,15 @@ const std::array<PointData, POINT_PER_PACK> & LiPkg::GetPkgData(void)
   return one_pkg_;
 }
 
-void LiPkg::ToLaserscan(std::vector<PointData> src)
+bool LiPkg::ToLaserscan(std::vector<PointData> src)
 {
+  // At 4500 samples/s, slower rotations would exceed the protocol's
+  // resolution of 36000 distinct angles per revolution.
+  if (src.size() < 2 || speed_ < 4500.0 * 360.0 / 36000.0 ||
+    scan_beams_ < 2 || scan_beams_ > 36000)
+  {
+    return false;
+  }
   // Keep the scan geometry constant. Deriving it from the instantaneous motor
   // speed or the first/last filtered point changes the number of ranges from
   // one revolution to the next, which is not supported by SLAM Toolbox.
@@ -244,6 +256,7 @@ void LiPkg::ToLaserscan(std::vector<PointData> src)
   output.frame_id = frame_id_;
 
   output.angle_min = angle_min;
+  // LaserScan endpoints are inclusive: N samples contain N-1 intervals.
   output.angle_max = angle_max;
   output.range_min = range_min;
   output.range_max = range_max;
@@ -281,6 +294,7 @@ void LiPkg::ToLaserscan(std::vector<PointData> src)
       have_last_index = true;
     }
   }
+  return true;
 }
 
 /********************* (C) COPYRIGHT SHENZHEN LDROBOT CO., LTD *******END OF

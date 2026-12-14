@@ -6,7 +6,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 COMPOSE_FILE="$SCRIPT_DIR/compose.yaml"
-SERVICE_NAME="open-pi-lidar-driver"
+SERVICE_NAME="lidar_driver"
 
 LOG_DIR="$SCRIPT_DIR/../../script_logs"
 LOG_FILE="$LOG_DIR/lidar.txt"
@@ -63,9 +63,9 @@ check_dependencies() {
 }
 
 check_lidar() {
-    # Check whether at least one /dev/input/jsN device exists.
-    if ! compgen -G "/dev/ttyUSB*" >/dev/null; then
-        die "No lidar found in /dev/ttyUSB*"
+    # Check whether the configured LiDAR serial device exists.
+    if ! compgen -G "/dev/ttyUSB0" >/dev/null; then
+        die "No lidar found at /dev/ttyUSB0"
     fi
 }
 

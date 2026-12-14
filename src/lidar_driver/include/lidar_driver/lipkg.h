@@ -78,7 +78,7 @@ private:
 
   LaserScan output;
 
-  void ToLaserscan(std::vector < PointData > src);
+  bool ToLaserscan(std::vector < PointData > src);
 };
 
 #endif

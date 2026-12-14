@@ -31,7 +31,9 @@ public:
       [this](const char * data, size_t length) {
         std::lock_guard<std::mutex> lock(lidar_mutex_);
         if (lidar_->Parse(reinterpret_cast<const uint8_t *>(data), length)) {
-          lidar_->AssemblePacket();
+          if (lidar_->AssemblePacket()) {
+            scan_end_time_ = this->now();
+          }
         }
       });
 
@@ -68,6 +70,7 @@ private:
   CmdInterfaceLinux serial_port_;
   std::unique_ptr<LiPkg> lidar_;
   std::mutex lidar_mutex_;
+  rclcpp::Time scan_end_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
 
@@ -77,8 +80,8 @@ private:
       throw std::invalid_argument("publish_period_ms must be greater than zero");
     }
 
-    if (scan_beams_ < 2) {
-      throw std::invalid_argument("scan_beams must be at least 2");
+    if (scan_beams_ < 2 || scan_beams_ > 36000) {
+      throw std::invalid_argument("scan_beams must be between 2 and 36000");
     }
 
     const bool mask_disabled = masked_index_start_ == -1 && masked_index_end_ == -1;
@@ -104,7 +107,10 @@ private:
     }
 
     sensor_msgs::msg::LaserScan message;
-    message.header.stamp = this->now();
+    // LaserScan stamps the first ray, not publication of the completed scan.
+    // Anchor the last ray to receipt, excluding the publication timer's delay.
+    const double scan_duration = (scan.ranges.size() - 1) * scan.time_increment;
+    message.header.stamp = scan_end_time_ - rclcpp::Duration::from_seconds(scan_duration);
     message.header.frame_id = frame_id_;
     message.angle_min = scan.angle_min;
     message.angle_max = scan.angle_max;

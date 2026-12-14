@@ -23,6 +23,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /ws
 
+# Build the C1 driver from a pinned Slamtec revision.
+ADD https://codeload.github.com/Slamtec/sllidar_ros2/tar.gz/34300099fadfc772965962dec837bf436706188f /tmp/sllidar_ros2.tar.gz
+RUN echo "6a57c289a235a37dce0b07ef6fdc3ee003e646140d3fdc982988e7bf652367a7  /tmp/sllidar_ros2.tar.gz" | sha256sum -c - && \
+    mkdir -p src/sllidar_ros2 && \
+    tar -xzf /tmp/sllidar_ros2.tar.gz -C src/sllidar_ros2 --strip-components=1 && \
+    rm /tmp/sllidar_ros2.tar.gz
+
 COPY src/ src/
 COPY config/ config/
 
@@ -38,5 +45,7 @@ ENV RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 
 USER ${USERNAME}
 
+# Let the C1 node run its motor shutdown handler before Docker exits.
+STOPSIGNAL SIGINT
 ENTRYPOINT ["/entrypoint.sh"]
-CMD ["ros2", "run", "lidar_driver", "lidar_driver", "--ros-args", "--params-file", "/ws/config/params.yaml"]
+CMD ["start-lidar"]

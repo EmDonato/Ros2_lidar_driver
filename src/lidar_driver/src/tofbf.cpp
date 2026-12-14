@@ -89,7 +89,8 @@ std::vector<PointData> Tofbf::NearFilter(
   // Connection 0 degree and 359 degree
   auto first_item = group.front().front();
   auto last_item = group.back().back();
-  if (abs(first_item.angle + 360.f - last_item.angle) < angle_delta_up_limit &&
+  if (group.size() > 1 &&
+    abs(first_item.angle + 360.f - last_item.angle) < angle_delta_up_limit &&
     abs(first_item.distance - last_item.distance) < last.distance * 0.03)
   {
     group.front().insert(

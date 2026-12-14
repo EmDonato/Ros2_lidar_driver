@@ -36,6 +36,11 @@ install(DIRECTORY include/
 )
 
 if(BUILD_TESTING)
+  enable_testing()
+  add_executable(test_scan test/test_scan.cpp src/lipkg.cpp src/tofbf.cpp)
+  target_include_directories(test_scan PRIVATE include/lidar_driver)
+  target_compile_options(test_scan PRIVATE -UNDEBUG)
+  add_test(NAME scan_regression COMMAND test_scan)
   find_package(ament_lint_auto REQUIRED)
   set(ament_cmake_copyright_FOUND TRUE)
   set(ament_cmake_cpplint_FOUND TRUE)

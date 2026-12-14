@@ -17,5 +17,6 @@ services:
       - /run/udev:/run/udev:ro
       - ./config:/ws/config:ro
     environment:
+      LIDAR_MODEL: ${LIDAR_MODEL:-c1}
       RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
       ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
